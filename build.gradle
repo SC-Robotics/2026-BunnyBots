@@ -1,0 +1,312 @@
+import java.time.LocalDateTime
+
+plugins {
+    id "java"
+    id "edu.wpi.first.GradleRIO" version "2026.2.1"
+    id "com.peterabeles.gversion" version "1.10"
+    id "io.freefair.lombok" version "8.6"
+    id "idea"
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+def ROBOT_MAIN_CLASS = "frc.robot.Main"
+
+// Define my targets (RoboRIO) and artifacts (deployable files)
+// This is added by GradleRIO's backing project DeployUtils.
+deploy {
+    targets {
+        roborio(getTargetTypeClass('RoboRIO')) {
+            // Team number is loaded either from the .wpilib/wpilib_preferences.json
+            // or from command line. If not found an exception will be thrown.
+            // You can use getTeamOrDefault(team) instead of getTeamNumber if you
+            // want to store a team number in this file.
+            team = project.frc.getTeamNumber()
+            debug = project.frc.getDebugOrDefault(false)
+
+            artifacts {
+                // First part is artifact name, 2nd is artifact type
+                // getTargetTypeClass is a shortcut to get the class type using a string
+
+                frcJava(getArtifactTypeClass('FRCJavaArtifact')) {
+                    jvmArgs.add("-XX:+UnlockExperimentalVMOptions")
+                    jvmArgs.add("-XX:GCTimeRatio=5")
+                    jvmArgs.add("-XX:+UseSerialGC")
+                    jvmArgs.add("-XX:MaxGCPauseMillis=50")
+
+//                    final MAX_JAVA_HEAP_SIZE_MB = 100;
+//                    jvmArgs.add("-Xmx" + MAX_JAVA_HEAP_SIZE_MB + "M")
+//                    jvmArgs.add("-Xms" + MAX_JAVA_HEAP_SIZE_MB + "M")
+//                    jvmArgs.add("-XX:+AlwaysPreTouch")
+                }
+
+                // Static files artifact
+                frcStaticFileDeploy(getArtifactTypeClass('FileTreeArtifact')) {
+                    files = project.fileTree('src/main/deploy')
+                    directory = '/home/lvuser/deploy'
+                    // Change to true to delete files on roboRIO that no
+                    // longer exist in deploy directory on roboRIO
+                    deleteOldFiles = false
+                }
+            }
+        }
+    }
+}
+
+def deployArtifact = deploy.targets.roborio.artifacts.frcJava
+
+// Set to true to use debug for JNI.
+wpi.java.debugJni = false
+
+// Set this to true to enable desktop support.
+def includeDesktopSupport = true
+
+// Defining my dependencies. In this case, WPILib (+ friends), and vendor libraries.
+// Also defines JUnit 4.
+dependencies {
+    annotationProcessor wpi.java.deps.wpilibAnnotations()
+    implementation wpi.java.deps.wpilib()
+    implementation wpi.java.vendor.java()
+
+    roborioDebug wpi.java.deps.wpilibJniDebug(wpi.platforms.roborio)
+    roborioDebug wpi.java.vendor.jniDebug(wpi.platforms.roborio)
+
+    roborioRelease wpi.java.deps.wpilibJniRelease(wpi.platforms.roborio)
+    roborioRelease wpi.java.vendor.jniRelease(wpi.platforms.roborio)
+
+    nativeDebug wpi.java.deps.wpilibJniDebug(wpi.platforms.desktop)
+    nativeDebug wpi.java.vendor.jniDebug(wpi.platforms.desktop)
+    simulationDebug wpi.sim.enableDebug()
+
+    nativeRelease wpi.java.deps.wpilibJniRelease(wpi.platforms.desktop)
+    nativeRelease wpi.java.vendor.jniRelease(wpi.platforms.desktop)
+    simulationRelease wpi.sim.enableRelease()
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.1'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    useJUnitPlatform()
+    systemProperty 'junit.jupiter.extensions.autodetection.enabled', 'true'
+}
+
+// Simulation configuration (e.g. environment variables).
+//
+// The sim GUI is *disabled* by default to support running
+// AdvantageKit log replay from the command line. Set the
+// value to "true" to enable the sim GUI by default (this
+// is the standard WPILib behavior).
+wpi.sim.addGui().defaultEnabled = System.getenv("REPLAYENABLED") == null
+wpi.sim.addDriverstation().defaultEnabled = System.getenv("REPLAYENABLED") == null
+
+// Setting up my Jar File. In this case, adding all libraries into the main jar ('fat jar')
+// in order to make them all available at runtime. Also adding the manifest so WPILib
+// knows where to look for our Robot Class.
+jar {
+    from { configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) } }
+    from sourceSets.main.allSource
+    manifest edu.wpi.first.gradlerio.GradleRIOPlugin.javaManifest(ROBOT_MAIN_CLASS)
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+}
+
+// Configure jar and deploy tasks
+deployArtifact.jarTask = jar
+wpi.java.configureExecutableTasks(jar)
+wpi.java.configureTestTasks(test)
+
+// Configure string concat to always inline compile
+tasks.withType(JavaCompile) {
+    options.compilerArgs.add '-XDstringConcat=inline'
+}
+
+////////////////////////////////////////////////// 955 EXTRA STUFF //////////////////////////////////////////////////
+
+// Configuration for AdvantageKit
+tasks.register("replayWatch", JavaExec) {
+    mainClass = "org.littletonrobotics.junction.ReplayWatch"
+    classpath = sourceSets.main.runtimeClasspath
+}
+
+dependencies {
+    def akitJson = new groovy.json.JsonSlurper().parseText(new File(projectDir.getAbsolutePath() + "/vendordeps/AdvantageKit.json").text)
+    annotationProcessor "org.littletonrobotics.akit:akit-autolog:$akitJson.version"
+
+    compileOnly "org.jetbrains:annotations:26.1.0"
+}
+
+test {
+    // https://stackoverflow.com/a/36130467
+    testLogging {
+        afterSuite { desc, result ->
+            if (!desc.parent) { // will match the outermost suite
+                def output = "Results: ${result.resultType} (${result.testCount} tests, ${result.successfulTestCount} passed, ${result.failedTestCount} failed, ${result.skippedTestCount} skipped)"
+                def startItem = '|  ', endItem = '  |'
+                def repeatLength = startItem.length() + output.length() + endItem.length()
+                println('\n' + ('-' * repeatLength) + '\n' + startItem + output + endItem + '\n' + ('-' * repeatLength))
+            }
+        }
+    }
+}
+
+// Create version file
+project.compileJava.dependsOn(createVersionFile)
+gversion {
+    srcDir = "src/main/java/"
+    classPackage = "frc.robot"
+    className = "BuildInfo"
+    dateFormat = "yyyy-MM-dd HH:mm:ss z"
+    timeZone = "America/Los_Angeles"
+    indent = "    "
+}
+
+var makeRunConfig = { String mode, boolean tuningMode ->
+    var name = mode.toLowerCase().capitalize()
+    if (tuningMode) name += "TuningMode"
+    tasks.register("generateBuildConstants$name") {
+        doLast {
+            new File("src/main/java/frc/robot", "BuildConstants.java").withWriter { writer ->
+                var real = "REAL"
+                var sim = "SIM"
+                var replay = "REPLAY"
+
+                writer << "package frc.robot;\n"
+                writer << "\n"
+                writer << "/** Constants generated by build.gradle's generateBuildConstants$name task at ${new Date().toString()} */\n"
+                writer << "public final class BuildConstants {\n"
+                writer << "    public static final boolean tuningMode = $tuningMode;\n"
+                writer << "    public static final Mode mode = Mode.$mode;\n"
+                writer << "    public static final boolean isReal = ${mode == real};\n"
+                writer << "    public static final boolean isSim = ${mode == sim};\n"
+                writer << "    public static final boolean isReplay = ${mode == replay};\n"
+                writer << "    public static final boolean isRealOrReplay = ${mode == real || mode == replay};\n"
+                writer << "    public static final boolean isSimOrReplay = ${mode == sim || mode == replay};\n"
+                writer << "\n"
+                writer << "    public enum Mode {\n"
+                writer << "        /**\n"
+                writer << "         * Real robot\n"
+                writer << "         */\n"
+                writer << "        $real,\n"
+                writer << "        /**\n"
+                writer << "         * Simulation\n"
+                writer << "         */\n"
+                writer << "        $sim,\n"
+                writer << "        /**\n"
+                writer << "         * Log replay\n"
+                writer << "         */\n"
+                writer << "        $replay\n"
+                writer << "    }\n"
+                writer << "}\n"
+
+                writer.flush()
+            }
+        }
+    }
+    tasks.register("build$name") {
+        dependsOn tasks.named("generateBuildConstants$name")
+        finalizedBy tasks.named("build")
+    }
+    tasks.register("run$name") {
+        dependsOn tasks.named("generateBuildConstants$name")
+        if (mode.toLowerCase() != "real") {
+            finalizedBy tasks.named("simulateJava")
+        } else {
+            finalizedBy tasks.named("deploy")
+        }
+    }
+}
+makeRunConfig("REAL", false)
+makeRunConfig("REAL", true)
+makeRunConfig("SIM", true)
+makeRunConfig("REPLAY", false)
+
+test.dependsOn tasks.named("generateBuildConstantsSimTuningMode")
+
+var makeEventRunTask = { String name ->
+    tasks.register(name + "Event", Exec) {
+        commandLine "git", "commit", "-am", "Deploy auto-commit " + LocalDateTime.now().format("yyyy-MM-dd HH:mm:ss")
+
+        ignoreExitValue = true
+
+        finalizedBy tasks.named(name)
+    }
+}
+makeEventRunTask("runReal")
+makeEventRunTask("runRealTuningMode")
+
+tasks.getByName("deploy")
+
+// https://gist.github.com/falOn-Dev/512c62e009025b3b7569b899bbef955a
+
+boolean isNewer(String versionA, String versionB) {
+    def parseVersion = { String version ->
+        if (version.startsWith('v')) version = version.substring(1)
+        def parts = version.split("\\.")
+        return [major: parts[0].toInteger(), minor: parts[1].toInteger(), patch: parts[2].split("-")[0].toInteger()]
+    }
+
+    def vA = parseVersion(versionA)
+    def vB = parseVersion(versionB)
+
+    if (vA.major != vB.major) {
+        return vA.major > vB.major
+    } else if (vA.minor != vB.minor) {
+        return vA.minor > vB.minor
+    } else {
+        return vA.patch > vB.patch
+    }
+}
+
+
+tasks.register("updateVendordeps") {
+    description = "Update vendor dependencies"
+
+    def jsonDir = file("vendordeps")
+    def slurper = new groovy.json.JsonSlurper()
+
+    doLast {
+        jsonDir.eachFile { File file ->
+            if (file.name.startsWith("WPILibNewCommands")) return // WPILibNewCommands doesn't have a json url, skip it
+            if (file.name.endsWith(".json")) {
+                def json = slurper.parse(file)
+                def version = json.version
+                def url = json.jsonUrl
+
+                try {
+                    def remoteJsonText = new URL(url).text
+                    def remoteJson = slurper.parseText(remoteJsonText)
+                    def remoteVersion = remoteJson.version
+
+                    if (isNewer(remoteVersion, version)) {
+                        file.text = remoteJsonText
+                        println("Updated ${remoteJson.name} from $version to $remoteVersion")
+                    } else {
+                        println("${remoteJson.name} is up to date")
+                    }
+                } catch (Exception e) {
+                    println("Failed to update ${file.name}: ${e.message}")
+                    throw e
+                }
+            }
+        }
+    }
+}
+
+idea {
+    module {
+        // Improve development & (especially) debugging experience (and IDEA's capabilities) by having libraries' source & javadoc attached
+        downloadJavadoc = true
+        downloadSources = true
+    }
+}
+
+sourceSets {
+    main {
+        java {
+            srcDirs += ["shared/src/main/java"]
+        }
+    }
+}
