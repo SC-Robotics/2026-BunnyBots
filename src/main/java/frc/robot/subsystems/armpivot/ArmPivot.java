@@ -28,7 +28,7 @@ import java.util.function.DoubleSupplier;
 /** Arm pivot: NEO 1.1 on a Spark Max, 125:1, lookahead-profiled position control. */
 public class ArmPivot implements Periodic {
     // TODO set to the real CAN ID (drive uses 4, 11-18)
-    private static final int canID = 20;
+    private static final int canID = 18;
     private static final double gearRatio = 125.0;
     // Through Bore on the Spark Max data port, 1:1 with the pivot.
     // TODO calibrate: set to 0, deploy, put the arm level with the ground, then copy Inputs/ArmPivot/PositionRad here

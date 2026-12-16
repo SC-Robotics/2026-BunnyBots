@@ -32,7 +32,7 @@ import java.util.function.DoubleSupplier;
  */
 public class Elevator implements Periodic {
     // TODO set to the real CAN ID (drive uses 4, 11-18, arm pivot 20)
-    private static final int canID = 21;
+    private static final int canID = 4;
     private static final double gearRatio = 16.0;
     // TODO measure the spool the rope wraps on (diameter including one layer of rope)
     private static final double spoolRadiusMeters = Units.inchesToMeters(1.0) / 2.0;
