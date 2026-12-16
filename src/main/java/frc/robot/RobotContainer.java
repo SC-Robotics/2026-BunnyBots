@@ -10,7 +10,10 @@ import frc.lib.CANLogger;
 import frc.lib.EnergyLogger;
 import frc.lib.devices.device.DeviceManager;
 import frc.robot.controller.Controller;
+import frc.robot.subsystems.armpivot.ArmPivot;
 import frc.robot.subsystems.drive.Drive;
+import frc.robot.subsystems.elevator.Elevator;
+import frc.robot.subsystems.grabber.Grabber;
 import org.littletonrobotics.junction.networktables.LoggedDashboardChooser;
 
 import java.util.OptionalDouble;
@@ -22,6 +25,9 @@ public class RobotContainer {
     public final OperatorDashboard operatorDashboard = OperatorDashboard.get();
     public final Controller controller = Controller.get();
     public final Drive drive = Drive.get();
+    public final Elevator elevator = Elevator.get();
+    public final ArmPivot armPivot = ArmPivot.get();
+    public final Grabber grabber = Grabber.get();
     public final CANLogger canLogger = CANLogger.get();
     public final EnergyLogger energyLogger = EnergyLogger.get();
 
@@ -56,6 +62,16 @@ public class RobotContainer {
 
         // Reset gyro to 0° when B button is pressed
         controller.b().onTrue(robotState.resetRotation());
+
+        // Toggle arm pivot between STOW and DEPLOY when Y is pressed
+        controller.y().onTrue(Commands.runOnce(() -> armPivot.setGoal(
+                armPivot.getGoal() == ArmPivot.Goal.DEPLOY ? ArmPivot.Goal.STOW : ArmPivot.Goal.DEPLOY)));
+
+        // Toggle grabber open/closed when right bumper is pressed
+        controller.rightBumper().onTrue(grabber.toggle());
+
+        // Toggle elevator between bottom and top when left bumper is pressed
+        controller.leftBumper().onTrue(elevator.toggleBottomTop());
     }
 
     public Command getAutonomousCommand() {

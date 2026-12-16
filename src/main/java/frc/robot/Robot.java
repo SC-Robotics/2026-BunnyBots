@@ -119,6 +119,9 @@ public class Robot extends LoggedRobot {
                 // Pose stuff - after drive, but before anything else that might use pose
                 robotContainer.robotState,
                 robotContainer.operatorDashboard,
+                robotContainer.elevator,
+                robotContainer.armPivot,
+                robotContainer.grabber,
 
                 // Misc
                 robotContainer.canLogger,

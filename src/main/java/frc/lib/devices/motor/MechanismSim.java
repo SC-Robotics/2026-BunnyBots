@@ -7,6 +7,7 @@ import edu.wpi.first.math.system.plant.LinearSystemId;
 import edu.wpi.first.math.util.Units;
 import edu.wpi.first.wpilibj.RobotController;
 import edu.wpi.first.wpilibj.simulation.DCMotorSim;
+import edu.wpi.first.wpilibj.simulation.ElevatorSim;
 import edu.wpi.first.wpilibj.simulation.SingleJointedArmSim;
 import frc.robot.Constants;
 import lombok.AccessLevel;
@@ -85,6 +86,41 @@ public class MechanismSim {
                     motorSim::getAngularPositionRad,
                     motorSim::getAngularVelocityRadPerSec,
                     motorSim::setAngle
+            );
+        };
+    }
+
+    /**
+     * Rope/belt elevator on a drum. Mechanism position is drum radians (height = rad * drumRadius),
+     * so set the motor's gear ratio to motor rotations per drum rotation.
+     */
+    public static Builder elevator(
+            double carriageMassKg,
+            double drumRadiusMeters,
+            double minHeightMeters,
+            double maxHeightMeters,
+            boolean simulateGravity
+    ) {
+        return (motor, initialPositionRad, gearRatio) -> {
+            ElevatorSim elevatorSim = new ElevatorSim(
+                    motor,
+                    gearRatio,
+                    carriageMassKg,
+                    drumRadiusMeters,
+                    minHeightMeters,
+                    maxHeightMeters,
+                    simulateGravity,
+                    initialPositionRad * drumRadiusMeters
+            );
+            return new MechanismSim(
+                    gearRatio,
+                    (inputVoltage) -> {
+                        elevatorSim.setInputVoltage(inputVoltage);
+                        elevatorSim.update(Constants.loopPeriod);
+                    },
+                    () -> elevatorSim.getPositionMeters() / drumRadiusMeters,
+                    () -> elevatorSim.getVelocityMetersPerSecond() / drumRadiusMeters,
+                    mechanismPositionRad -> elevatorSim.setState(mechanismPositionRad * drumRadiusMeters, 0.0)
             );
         };
     }

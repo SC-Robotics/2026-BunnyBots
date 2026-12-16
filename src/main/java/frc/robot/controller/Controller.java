@@ -120,4 +120,12 @@ public class Controller implements Periodic {
     public Trigger y() {
         return xbox.y();
     }
+
+    public Trigger leftBumper() {
+        return xbox.leftBumper();
+    }
+
+    public Trigger rightBumper() {
+        return xbox.rightBumper();
+    }
 }
