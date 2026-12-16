@@ -38,6 +38,19 @@ public class Motor extends Device<MotorIO, MotorIOInputsAutoLogged> {
     }
 
     /**
+     * Hobby (Arduino-style) servo plugged straight into a roboRIO PWM port.
+     * Only {@link #setPositionRequest} and {@link #setVoltageRequest} (any value = stop pulses) work.
+     * There is no feedback, so the reported position is an estimate (see {@link MotorIOServo}).
+     */
+    public static Motor createServo(String name, MotorIOServo.Config config, double initialPositionRad) {
+        return new Motor(name, switch (BuildConstants.mode) {
+            // WPILib's Servo class works in sim too, so REAL and SIM share the same IO
+            case REAL, SIM -> new MotorIOServo(config, initialPositionRad);
+            case REPLAY -> new MotorIOReplay();
+        });
+    }
+
+    /**
      * Example of creating a TalonFXConfiguration with common settings:
      * <pre>
      * new TalonFXConfiguration()
