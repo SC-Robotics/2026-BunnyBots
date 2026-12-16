@@ -30,11 +30,16 @@ public class ArmPivot implements Periodic {
     // TODO set to the real CAN ID (drive uses 4, 11-18)
     private static final int canID = 20;
     private static final double gearRatio = 125.0;
+    // Through Bore on the Spark Max data port, 1:1 with the pivot.
+    // TODO calibrate: set to 0, deploy, put the arm level with the ground, then copy Inputs/ArmPivot/PositionRad here
+    private static final double absoluteEncoderOffsetRad = 0.0;
+    // TODO flip if PositionRad goes down when the arm goes up
+    private static final boolean absoluteEncoderInverted = false;
 
     // 0 = parallel with ground. TODO set real limits
     private static final double minPositionRad = Units.degreesToRadians(0);
     private static final double maxPositionRad = Units.degreesToRadians(90);
-    // The encoder is seeded with this at boot, so the arm must be here when the robot turns on
+    // Only used to start the sim, the absolute encoder gives the real position at boot
     private static final double initialPositionRad = maxPositionRad;
 
     private static final TrapezoidProfile.Constraints constraints = new TrapezoidProfile.Constraints(1, 3);
@@ -54,6 +59,7 @@ public class ArmPivot implements Periodic {
                             .withNeutralMode(NeutralModeValue.Brake)
                             .withInverted(false)
                             .withGearRatio(gearRatio)
+                            .withAbsoluteEncoder(absoluteEncoderInverted, absoluteEncoderOffsetRad)
                             .withCurrentLimit(40),
                     initialPositionRad,
                     MechanismSim.arm(

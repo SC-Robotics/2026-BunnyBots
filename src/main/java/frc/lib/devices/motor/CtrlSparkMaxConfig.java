@@ -19,6 +19,10 @@ public class CtrlSparkMaxConfig {
     @Getter
     private double gearRatio = 1;
 
+    /** null = no absolute encoder, closed loop uses the motor's built-in encoder */
+    @Getter
+    private Double absoluteEncoderOffsetRad = null;
+
     private double calculatePositionConversionFactor() {
         // Rotor Rotations -> Wheel Radians
         return 2 * Math.PI / gearRatio;
@@ -70,6 +74,36 @@ public class CtrlSparkMaxConfig {
 
     public CtrlSparkMaxConfig withCurrentLimit(int currentLimit) {
         config.smartCurrentLimit(currentLimit);
+        return this;
+    }
+
+    /**
+     * Use an absolute encoder (e.g. Through Bore) on the Spark Max data port that turns 1:1 with the mechanism.
+     * Position and closed loop then come from the absolute encoder, so the position is correct at boot
+     * and initialPositionRad is ignored. Position is wrapped to -pi..pi, so the travel must not cross +-180 deg.
+     * <p>
+     * To calibrate: set offsetRad to 0, put the mechanism at its 0 position, and use the logged positionRad as the offset.
+     * gearRatio is still used for sim.
+     */
+    public CtrlSparkMaxConfig withAbsoluteEncoder(boolean inverted, double offsetRad) {
+        absoluteEncoderOffsetRad = offsetRad;
+        config
+                .absoluteEncoder
+                .inverted(inverted)
+                .positionConversionFactor(2 * Math.PI) // Rotations -> Radians
+                .velocityConversionFactor((2 * Math.PI) / 60.0) // RPM -> Rad/Sec
+                .averageDepth(2);
+        config
+                .closedLoop
+                .feedbackSensor(FeedbackSensor.kAbsoluteEncoder)
+                .positionWrappingEnabled(true)
+                .positionWrappingInputRange(0.0, 2 * Math.PI);
+        config
+                .signals
+                .absoluteEncoderPositionAlwaysOn(true)
+                .absoluteEncoderPositionPeriodMs(20)
+                .absoluteEncoderVelocityAlwaysOn(true)
+                .absoluteEncoderVelocityPeriodMs(20);
         return this;
     }
 

@@ -1,13 +1,16 @@
 package frc.lib.devices.motor;
 
+import com.revrobotics.sim.SparkAbsoluteEncoderSim;
 import com.revrobotics.sim.SparkMaxSim;
 import com.revrobotics.spark.ClosedLoopSlot;
+import edu.wpi.first.math.MathUtil;
 import edu.wpi.first.math.system.plant.DCMotor;
 import frc.robot.SimManager;
 
 public class MotorIOSparkMaxSim extends MotorIOSparkMax {
     private final SparkMaxSim sparkSim;
     private final MechanismSim mechanismSim;
+    private final SparkAbsoluteEncoderSim absoluteEncoderSim;
 
     public MotorIOSparkMaxSim(CtrlSparkMaxConfig config, double initialPositionRad, MechanismSim.Builder mechanismSimBuilder) {
         super(SimManager.getNewCANId(), config, initialPositionRad);
@@ -17,13 +20,27 @@ public class MotorIOSparkMaxSim extends MotorIOSparkMax {
         sparkSim = new SparkMaxSim(spark, motor);
 
         mechanismSim = mechanismSimBuilder.build(motor, initialPositionRad, config.getGearRatio());
+        absoluteEncoderSim = absoluteEncoder != null ? new SparkAbsoluteEncoderSim(spark) : null;
+        updateAbsoluteEncoderSim();
     }
 
     @Override
     public void updateInputs(MotorIOInputsAutoLogged inputs) {
         mechanismSim.update(sparkSim);
+        updateAbsoluteEncoderSim();
 
         super.updateInputs(inputs);
+    }
+
+    private void updateAbsoluteEncoderSim() {
+        if (absoluteEncoderSim != null) {
+            double rawPositionRad = MathUtil.inputModulus(mechanismSim.getPositionRad() + absoluteEncoderOffsetRad, 0.0, 2 * Math.PI);
+            absoluteEncoderSim.setPosition(rawPositionRad);
+            absoluteEncoderSim.setVelocity(mechanismSim.getVelocityRadPerSec());
+            // REVLib's sim closed loop always reads the primary encoder, even with kAbsoluteEncoder feedback.
+            // Feed it the absolute angle so sim matches the real Spark (only matters in sim)
+            sparkSim.setPosition(rawPositionRad);
+        }
     }
 
     @Override

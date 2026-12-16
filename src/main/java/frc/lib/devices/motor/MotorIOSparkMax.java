@@ -2,12 +2,14 @@ package frc.lib.devices.motor;
 
 import com.ctre.phoenix6.signals.MotorAlignmentValue;
 import com.ctre.phoenix6.signals.NeutralModeValue;
+import com.revrobotics.AbsoluteEncoder;
 import com.revrobotics.PersistMode;
 import com.revrobotics.RelativeEncoder;
 import com.revrobotics.ResetMode;
 import com.revrobotics.spark.*;
 import com.revrobotics.spark.config.SparkBaseConfig;
 import com.revrobotics.spark.config.SparkMaxConfig;
+import edu.wpi.first.math.MathUtil;
 import edu.wpi.first.math.filter.Debouncer;
 import frc.lib.Util;
 import frc.lib.network.LoggedTunablePIDF;
@@ -23,6 +25,9 @@ public class MotorIOSparkMax extends MotorIO {
     // Hardware objects
     protected final SparkMax spark;
     private final RelativeEncoder encoder;
+    /** null when the mechanism has no absolute encoder */
+    protected final AbsoluteEncoder absoluteEncoder;
+    protected final double absoluteEncoderOffsetRad;
     private final SparkMaxConfig config;
 
     // Closed loop controllers
@@ -34,6 +39,8 @@ public class MotorIOSparkMax extends MotorIO {
     public MotorIOSparkMax(int canID, CtrlSparkMaxConfig config, double initialPositionRad) {
         spark = new SparkMax(canID, SparkLowLevel.MotorType.kBrushless);
         encoder = spark.getEncoder();
+        absoluteEncoder = config.getAbsoluteEncoderOffsetRad() != null ? spark.getAbsoluteEncoder() : null;
+        absoluteEncoderOffsetRad = config.getAbsoluteEncoderOffsetRad() != null ? config.getAbsoluteEncoderOffsetRad() : 0.0;
         controller = spark.getClosedLoopController();
 
         // Configure motor
@@ -49,8 +56,13 @@ public class MotorIOSparkMax extends MotorIO {
     @Override
     public void updateInputs(MotorIOInputsAutoLogged inputs) {
         sparkStickyFault = hasFault(spark);
-        ifOk(spark, encoder::getPosition, (value) -> inputs.positionRad = value);
-        ifOk(spark, encoder::getVelocity, (value) -> inputs.velocityRadPerSec = value);
+        if (absoluteEncoder != null) {
+            ifOk(spark, absoluteEncoder::getPosition, (value) -> inputs.positionRad = MathUtil.angleModulus(value - absoluteEncoderOffsetRad));
+            ifOk(spark, absoluteEncoder::getVelocity, (value) -> inputs.velocityRadPerSec = value);
+        } else {
+            ifOk(spark, encoder::getPosition, (value) -> inputs.positionRad = value);
+            ifOk(spark, encoder::getVelocity, (value) -> inputs.velocityRadPerSec = value);
+        }
         ifOk(
                 spark,
                 new DoubleSupplier[]{spark::getAppliedOutput, spark::getBusVoltage},
@@ -71,6 +83,10 @@ public class MotorIOSparkMax extends MotorIO {
 
     @Override
     public void setPositionRequest(double setpointRad, double arbitraryFeedforwardVolts) {
+        if (absoluteEncoder != null) {
+            // Convert mechanism angle to raw absolute encoder angle
+            setpointRad = MathUtil.inputModulus(setpointRad + absoluteEncoderOffsetRad, 0.0, 2 * Math.PI);
+        }
         controller.setSetpoint(
                 setpointRad,
                 SparkBase.ControlType.kPosition,
@@ -143,6 +159,10 @@ public class MotorIOSparkMax extends MotorIO {
 
     @Override
     public void setEncoderPosition(double positionRad) {
+        if (absoluteEncoder != null) {
+            Util.error("Can't set the position of an absolute encoder, change its offset instead");
+            return;
+        }
         tryUntilOkAsync(5, () -> encoder.setPosition(positionRad));
     }
 }

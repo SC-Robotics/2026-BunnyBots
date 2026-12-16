@@ -24,6 +24,14 @@ public class MechanismSim {
     private final DoubleSupplier mechanismVelocityRadPerSec;
     public final DoubleConsumer setMechanismPositionRad;
 
+    public double getPositionRad() {
+        return mechanismPositionRad.getAsDouble();
+    }
+
+    public double getVelocityRadPerSec() {
+        return mechanismVelocityRadPerSec.getAsDouble();
+    }
+
     public void update(TalonFXSimState talonSim) {
         // https://v6.docs.ctr-electronics.com/en/latest/docs/api-reference/simulation/simulation-intro.html
 
